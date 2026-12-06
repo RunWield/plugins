@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { buildPackage, generatedPaths, type Release } from "./package.ts";
+import { buildPackage, generatedPaths, sourcePaths, type Release } from "./package.ts";
 
 interface GitHubRelease {
     tag_name: string;
@@ -18,6 +18,38 @@ export function assertForwardRelease(current: Release, next: Release): void {
     const difference = newParts.map((part, index) => part - oldParts[index]).find((part) => part !== 0) ?? 0;
     assert(difference >= 0, `Refusing to replace ${current.tag} with older ${next.tag}`);
     if (difference === 0) assert.equal(next.commit, current.commit, "Published source tag moved");
+}
+
+export function checkoutReleaseSource(repository: string, tag: string, source: string): void {
+    execFileSync(
+        "git",
+        [
+            "-c",
+            "advice.detachedHead=false",
+            "clone",
+            "--quiet",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "--sparse",
+            "--branch",
+            tag,
+            repository,
+            source,
+        ],
+        { stdio: "inherit" },
+    );
+    execFileSync(
+        "git",
+        [
+            "-C",
+            source,
+            "sparse-checkout",
+            "set",
+            ...sourcePaths,
+        ],
+        { stdio: "inherit" },
+    );
 }
 
 if (import.meta.main) {
@@ -36,36 +68,7 @@ if (import.meta.main) {
     try {
         const source = join(temporary, "source");
         const staged = join(temporary, "package");
-        execFileSync(
-            "git",
-            [
-                "clone",
-                "--quiet",
-                "--depth",
-                "1",
-                "--filter=blob:none",
-                "--sparse",
-                "--branch",
-                released.tag_name,
-                "https://github.com/RunWield/runwield.git",
-                source,
-            ],
-            { stdio: "inherit" },
-        );
-        execFileSync(
-            "git",
-            [
-                "-C",
-                source,
-                "sparse-checkout",
-                "set",
-                ".agents/plugins",
-                ".claude-plugin",
-                "src/attached/codex/plugin",
-                "src/attached/claude/plugin",
-            ],
-            { stdio: "inherit" },
-        );
+        checkoutReleaseSource("https://github.com/RunWield/runwield.git", released.tag_name, source);
         const release: Release = {
             repository: "RunWield/runwield",
             tag: released.tag_name,
