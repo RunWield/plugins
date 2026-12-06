@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
@@ -33,6 +34,19 @@ interface ClaudeMarketplace {
     name: string;
     plugins: { name: string; source: string }[];
 }
+
+const hosts = ["codex", "claude"] as const;
+type Host = (typeof hosts)[number];
+
+const currentPluginPath = (host: Host) => `plugins/${host}`;
+const historicalPluginPath = (host: Host) => `src/attached/${host}/plugin`;
+
+export const sourcePaths = [
+    ".agents/plugins",
+    ".claude-plugin",
+    ...hosts.map(currentPluginPath),
+    ...hosts.map(historicalPluginPath),
+];
 
 export const generatedPaths = ["plugins", ".agents", ".claude-plugin", "LICENSE", "release.json"];
 
@@ -72,8 +86,15 @@ async function inventory(root: string): Promise<Record<string, string>> {
 export async function buildPackage(source: string, destination: string, release: Release): Promise<void> {
     assert.match(release.tag, /^v\d+\.\d+\.\d+$/, "Only stable releases may populate this marketplace");
     assert.match(release.commit, /^[a-f0-9]{40}$/);
-    for (const host of ["codex", "claude"]) {
-        const input = join(source, "src/attached", host, "plugin");
+    // Older stable tags predate the move to top-level plugin directories.
+    // Select one source layout for both hosts. A partial current layout must fail.
+    const usesCurrentLayout = hosts.some((host) =>
+        lstatSync(join(source, currentPluginPath(host)), { throwIfNoEntry: false }),
+    );
+    const pluginPath = usesCurrentLayout ? currentPluginPath : historicalPluginPath;
+    for (const host of hosts) {
+        const input = join(source, pluginPath(host));
+        assert(lstatSync(input).isDirectory(), `Expected plugin directory: ${input}`);
         const output = join(destination, "plugins", host);
         for (const file of await filesUnder(input)) {
             const target = join(output, file);
@@ -147,7 +168,7 @@ export async function checkPackage(root: string): Promise<void> {
         claude.plugins.map((entry) => [entry.name, entry.source]),
         [["wld", "./plugins/claude"]],
     );
-    for (const host of ["codex", "claude"]) {
+    for (const host of hosts) {
         const directory = join(root, "plugins", host);
         const manifest: Manifest = JSON.parse(await readFile(join(directory, `.${host}-plugin/plugin.json`), "utf8"));
         assert.equal(manifest.name, "wld");
