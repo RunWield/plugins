@@ -79,7 +79,7 @@ It rejects downgrades and moved source tags, validates the package, then publish
 tag. Scheduled runs can be delayed; GitHub disables schedules after 60 days of repository inactivity. Use manual
 dispatch to recover or publish immediately.
 
-Local maintenance requires Bun 1.4.3, Git, and an authenticated GitHub CLI. There are no package dependencies:
+Local maintenance requires the Bun version in `.bun-version`, Git, and an authenticated GitHub CLI. There are no package dependencies:
 
 ```sh
 bun run sync v0.14.4
@@ -87,10 +87,11 @@ bun run check
 bun run test
 ```
 
-The exporter copies both host packages and their license from the released source. Its only package changes are the
-manifest name (`wld`), command examples (`$wld:` or `/wld:`), and Codex listing website (`https://runwield.dev/downloads`).
-It preserves adapter versions, contracts,
-MCP launch configuration, and host policy metadata. Marketplace entries point at `plugins/codex` and `plugins/claude`.
+The exporter copies both host packages and their license from the released source. It supports the current
+`plugins/<host>` layout and historical tags with `src/attached/<host>/plugin`. The exporter sets the manifest name
+to `wld`, rewrites command examples to `$wld:` or `/wld:`, and sets the Codex listing website to
+`https://runwield.dev/downloads`. It preserves adapter versions, contracts, MCP launch configuration, and host policy
+metadata. Marketplace entries point at `plugins/codex` and `plugins/claude`.
 Do not hand-edit generated files; change workflow behavior upstream and publish a new release.
 
 Package validation and installation checks do not establish a completed Connect workflow. Report product issues in
