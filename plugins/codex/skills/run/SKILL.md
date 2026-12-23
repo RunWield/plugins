@@ -22,6 +22,10 @@ Use the user's intent to choose:
   `payload.existingPlan: { planName, planId, targetBranch? }`. Use the selected Plan's name relative to `docs/plans/`
   without `.md`, and its actual Plan ID. Select only the child the user named. Do not encode the selection solely in
   request prose or choose another child. If a workflow already exists for that request, continue it instead.
+- **Review a saved Sequence**, such as `$wld:run review sequence <parent-plan-id>`: call
+  `open_sequence_review` with a new `operationId` and `payload: { planId }`. Use the parent Plan ID the user supplied.
+  Follow [Planning and Plan review](references/planning.md) for the returned browser review and its decision. With no
+  parent ID, an ordinary request to resume review follows the resume path.
 - **Continue existing work**, such as `$wld:run resume` or `$wld:run implement the saved Plan`: first call `status`
   with `inspectOnly: true` and the known `workflowId`, or only `{ inspectOnly: true }` to inspect the most recent open
   workflow in this repository without continuing it. Do not activate a new
@@ -59,13 +63,13 @@ role, resolve `instructions.dispatch`, and answer the original request. Do not r
 record. Conversation replies stay in Codex, not Core.
 
 For `return_to_host`, report Core's outcome and return to ordinary Codex work. Unsupported request types do not become
-FEATURE workflows by changing their classification. An unknown MCP tool, action, or role contract is a recoverable
+Planned Changes by changing their Routing Intent. An unknown MCP tool, action, or role contract is a recoverable
 compatibility problem: show the diagnostic, tell the user to update local RunWield Core and the Codex RunWield plugin to
 compatible versions, and stop without substitution. Leave any delivery workflow open.
 
 ## Operation identity and recovery
 
-- Lifecycle calls use a new `operationId`, `workflowId` from the last result, and `expectedRevision` equal to its
+- Lifecycle calls for an existing workflow use a new `operationId`, `workflowId` from the last result, and `expectedRevision` equal to its
   `workflow.revision`. Action-scoped payloads use the issued `actionId`. Reuse an operation ID only for a retry whose
   original call returned no result.
 - Fetch role instructions with `get_instructions({ workflowId, actionId })`. Follow the returned current instructions
@@ -113,6 +117,19 @@ Use Core's supplied execution directory for every worker command and edit. Do no
 isolation, create another worktree, or move the invoking checkout. If the host cannot provide a fresh worker, or a
 reviewer cannot access RunWield MCP directly, report the missing capability and keep the workflow resumable. Do not
 substitute a review in this coordinating conversation.
+
+## Canonical document access
+
+When the workflow has a selected Plan, workers read it with `read_plan({ workflowId, actionId })` before acting. Use `resource` for a separate
+Plan document. Search canonical Work Records with `work_record_search({ workflowId, actionId, query })`, then read a
+result with `work_record_read({ workflowId, actionId, recordId })`. Core scopes these tools to the workflow Project
+and current action; Recorder can read all statuses, while other roles read current usable records.
+
+These tools supply content through Core without host filesystem access to home. Continue `nextOffsetBytes` until
+`truncated` is false, carrying `documentRevision` on every continuation page. Restart from zero after
+`revision_conflict`; do not combine pages from different revisions. Search pages contain JSON; parse only after all
+pages arrive. Host denial of these tools is still denial: stop dependent work if no authorized route remains. Do not
+create a repository copy or symlink, request broad home access, or treat a path as a grant.
 
 For planning, use Core's `planningCwd` and `planPath`. Follow the planning reference's `start_planning` step before
 dispatch. If preparation fails or authority is missing, stop dependent work, repair the integration, and retry the same

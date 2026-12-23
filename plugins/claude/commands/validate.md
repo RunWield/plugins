@@ -20,9 +20,12 @@ Core owns host and version compatibility.
    instructions, start checks, or dispatch a worker before the summary. Status is compact by default.
    For `validation_running`, wait for the active call. Inspect-only status supplies the operation identity, start time,
    and available checkpoint progress without advancing validation. Do not restart an active operation because it is slow.
-   For `implemented` or `validation_recovery`, call `start_validation` with a new operation ID, the current workflow
-   ID and revision, and `payload: {}`. Core runs the configured checks. Do not run the complete command yourself. Keep
-   waiting while Core sends progress.
+   For `validation_recovery` with `retryWith: "status"`, publication is confirmed and the Sequence catalog is
+   temporarily unavailable. Continue calling `status` with the workflow ID, current `waitForRevision`, and a bounded
+   `timeoutMs` until the next action changes. Handle the retry automatically.
+   For `implemented` and other `validation_recovery` actions, call `start_validation` with a new operation ID,
+   the current workflow ID and revision, and `payload: {}`. Core runs the configured checks. Do not run the complete
+   command yourself. Keep waiting while Core sends progress.
 2. For `validation`, read the action kind, ID, revision, cwd, and artifact references. Core owns all validation policy.
    Never change rounds, finding identities, budgets, or gate outcomes yourself. For a worker, check contract
    `runwield.attached.validation/1`.
@@ -67,10 +70,11 @@ Core owns host and version compatibility.
    it fetches its own complete instructions for the one retry. After the second invalid submission, Core records failure
    and continues publication.
 9. Follow each returned next action, including on a rejected call. After process loss or rejection, call `status`.
-   Wait for `validation_running`; call `start_validation` for `validation_recovery`. Never bypass a stale action or
+   Wait for `validation_running` and follow the retry operation for `validation_recovery`. Never bypass a stale action or
    candidate rejection. Do not claim Verified until
    `delivered`. Do not commit, push or merge; Core owns publication.
-10. For `delivered`, report Core's proven delivery and Work Record outcome. Supersession proposals are deferred; name
+10. For `delivered`, report Core's proven delivery and Work Record outcome. If `workflow.sequence.nextChild` is
+    present, name that child and wait for separate authorization to review or start it. Supersession proposals are deferred; name
     `wld wr supersede` for later use. Suggest manual checks from the Plan in this Claude conversation. Do not save the
     checks as a document, memory or Work Record.
 
@@ -82,7 +86,7 @@ ID, and `review_reply` with `payload: { turnId, text }`. Read `message` and `sel
 questions directly; do not dispatch a worker or make a review decision.
 
 For a Plan change, add `change: { summary }`, fetch the Planner instructions with `get_instructions`, revise the Plan,
-and call `plan_written`. For a code change, add `change: { summary }`, then dispatch the fresh repair subagent that Core
+and submit with `write_plan` using `mode: "review"`. For a code change, add `change: { summary }`, then dispatch the fresh repair subagent that Core
 requests and submit its report. Core re-verifies the repair and opens the new diff. Write `summary` as a short description
 of the change, not a quote of the user's message. Never put raw chat in the Plan, a worker report, or recording evidence.
 
@@ -93,3 +97,16 @@ and bounded timeout between replies. A process restart restores pending turns, n
 Stay in Claude Code and the browser. Core owns the gates; Claude owns every model call. To allow slow checks, start
 Claude Code with `MCP_TOOL_TIMEOUT=600000` (milliseconds), or a higher timeout for the project's configured command.
 RunWield sends MCP progress every 30 seconds during an active operation and stops it when the operation ends.
+
+## Canonical document access
+
+When the workflow has a selected Plan, workers read it with `read_plan({ workflowId, actionId })` before acting. Use `resource` for a separate
+Plan document. Search canonical Work Records with `work_record_search({ workflowId, actionId, query })`, then read a
+result with `work_record_read({ workflowId, actionId, recordId })`. Core scopes these tools to the workflow Project
+and current action; Recorder can read all statuses, while other roles read current usable records.
+
+These tools supply content through Core without host filesystem access to home. Continue `nextOffsetBytes` until
+`truncated` is false, carrying `documentRevision` on every continuation page. Restart from zero after
+`revision_conflict`; do not combine pages from different revisions. Search pages contain JSON; parse only after all
+pages arrive. Host denial of these tools is still denial: stop dependent work if no authorized route remains. Do not
+create a repository copy or symlink, request broad home access, or treat a path as a grant.
