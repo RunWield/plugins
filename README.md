@@ -31,6 +31,17 @@ Start a new chat in your project, type `$wld` to find the skill, then select `$w
 Restart Claude Code if prompted. Start a request with `/wld:request`; resume implementation with
 `/wld:implement`, Plan review with `/wld:plan-review`, or validation with `/wld:validate`.
 
+### Antigravity
+
+Once a published RunWield release includes `plugins/antigravity`, install it with the Antigravity CLI:
+
+```sh
+agy plugin install https://github.com/RunWield/plugins/tree/main/plugins/antigravity
+```
+
+The Antigravity plugin uses the name `runwield` and exposes `/wld`, `/wld-ideator`, and `/wld-guide`. Update it by
+re-running `agy plugin install` or toggling it under **Plugins > Installed** in the Antigravity App.
+
 ## Update
 
 Update Core using its original installer or package manager. In Codex:

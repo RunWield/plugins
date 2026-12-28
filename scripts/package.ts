@@ -37,14 +37,16 @@ interface ClaudeMarketplace {
 
 const hosts = ["codex", "claude"] as const;
 type Host = (typeof hosts)[number];
+const optionalHosts = ["antigravity"] as const;
 
-const currentPluginPath = (host: Host) => `plugins/${host}`;
+const currentPluginPath = (host: Host | (typeof optionalHosts)[number]) => `plugins/${host}`;
 const historicalPluginPath = (host: Host) => `src/attached/${host}/plugin`;
 
 export const sourcePaths = [
     ".agents/plugins",
     ".claude-plugin",
     ...hosts.map(currentPluginPath),
+    ...optionalHosts.map(currentPluginPath),
     ...hosts.map(historicalPluginPath),
 ];
 
@@ -123,6 +125,20 @@ export async function buildPackage(source: string, destination: string, release:
         // Adapter versions participate in Core's compatibility checks. Preserve them.
         await writeJson(manifestPath, manifest);
     }
+    if (usesCurrentLayout) {
+        const antigravityInput = join(source, currentPluginPath("antigravity"));
+        if (lstatSync(antigravityInput, { throwIfNoEntry: false })) {
+            assert(lstatSync(antigravityInput).isDirectory(), `Expected plugin directory: ${antigravityInput}`);
+            const output = join(destination, "plugins", "antigravity");
+            for (const file of await filesUnder(antigravityInput)) {
+                const target = join(output, file);
+                await mkdir(dirname(target), { recursive: true });
+                await writeFile(target, await readFile(join(antigravityInput, file)));
+            }
+            const manifest: Manifest = JSON.parse(await readFile(join(output, "plugin.json"), "utf8"));
+            assert.equal(manifest.name, "runwield", "Antigravity plugin identity must remain runwield");
+        }
+    }
     await mkdir(join(destination, ".agents/plugins"), { recursive: true });
     await mkdir(join(destination, ".claude-plugin"), { recursive: true });
     await writeFile(join(destination, "LICENSE"), await readFile(join(source, "LICENSE")));
@@ -184,6 +200,25 @@ export async function checkPackage(root: string): Promise<void> {
                 if (/^(?:https?:|#)/.test(link)) continue;
                 const target = join(dirname(join(directory, file)), link.split("#")[0]);
                 assert(!relative(directory, target).startsWith(".."), `Link escapes plugin: ${link}`);
+                await readFile(target);
+            }
+        }
+    }
+    const antigravityDir = join(root, "plugins", "antigravity");
+    if (lstatSync(antigravityDir, { throwIfNoEntry: false })) {
+        const manifest: Manifest = JSON.parse(await readFile(join(antigravityDir, "plugin.json"), "utf8"));
+        assert.equal(manifest.name, "runwield");
+        assert.match(manifest.version, /^\d+\.\d+\.\d+/);
+        JSON.parse(await readFile(join(antigravityDir, "mcp_config.json"), "utf8"));
+        for (const file of await filesUnder(antigravityDir)) {
+            if (file.endsWith(".json")) JSON.parse(await readFile(join(antigravityDir, file), "utf8"));
+            if (!file.endsWith(".md")) continue;
+            const text = await readFile(join(antigravityDir, file), "utf8");
+            for (const match of text.matchAll(/\]\(([^)]+)\)/g)) {
+                const link = match[1];
+                if (/^(?:https?:|#)/.test(link)) continue;
+                const target = join(dirname(join(antigravityDir, file)), link.split("#")[0]);
+                assert(!relative(antigravityDir, target).startsWith(".."), `Link escapes plugin: ${link}`);
                 await readFile(target);
             }
         }

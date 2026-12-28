@@ -75,8 +75,43 @@ try {
             await assert.rejects(buildPackage(source, join(source, "mixed"), release), /plugins[\\/]claude/);
         }
     }
+    // Verify optional Antigravity export preserves name: "runwield", mcp_config.json, links, and hashes.
+    {
+        const upstream = join(temporary, "antigravity", "upstream");
+        const source = join(temporary, "antigravity", "source");
+        const output = join(temporary, "antigravity", "output");
+        await mkdir(upstream, { recursive: true });
+        for (const path of [".agents", ".claude-plugin", "LICENSE"]) {
+            await cp(join(root, path), join(upstream, path), { recursive: true });
+        }
+        for (const host of ["codex", "claude"]) {
+            await cp(join(root, "plugins", host), join(upstream, "plugins", host), { recursive: true });
+        }
+        const agyDir = join(upstream, "plugins/antigravity");
+        await mkdir(join(agyDir, "skills/wld"), { recursive: true });
+        await writeFile(join(agyDir, "plugin.json"), JSON.stringify({ name: "runwield", version: "0.1.0" }));
+        const mcpConfig = JSON.stringify({ mcpServers: { connect: { command: "wld" } } });
+        await writeFile(join(agyDir, "mcp_config.json"), mcpConfig);
+        await writeFile(join(agyDir, "skills/wld/SKILL.md"), "---\nname: wld\n---\n[Ref](ref.md)\n");
+        await writeFile(join(agyDir, "skills/wld/ref.md"), "ok\n");
+        const git = (...args: string[]) => execFileSync("git", ["-C", upstream, ...args], { stdio: "pipe" });
+        git("init", "--quiet");
+        git("add", ".");
+        git("-c", "user.name=Release Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "Fixture");
+        git("tag", release.tag);
+        checkoutReleaseSource(`file://${upstream}`, release.tag, source);
+        await buildPackage(source, output, release);
+        const packaged = JSON.parse(await readFile(join(output, "plugins/antigravity/plugin.json"), "utf8"));
+        assert.equal(packaged.name, "runwield");
+        assert.equal(await readFile(join(output, "plugins/antigravity/mcp_config.json"), "utf8"), mcpConfig);
+        await writeFile(join(output, "plugins/antigravity/unexpected.txt"), "extra");
+        await assert.rejects(checkPackage(output), /release hashes/);
+        await rm(join(output, "plugins/antigravity/unexpected.txt"));
+        await writeFile(join(source, "plugins/antigravity/skills/wld/SKILL.md"), "[Missing](missing.md)\n");
+        await assert.rejects(buildPackage(source, join(source, "broken-agy"), release), /ENOENT/);
+    }
     console.log(
-        "Passed: sparse sync for both Core layouts, partial layout rejection, package integrity, namespace migration, MCP/version preservation, missing links, prereleases, rollback, and moved-tag checks.",
+        "Passed: sparse sync for both Core layouts, optional Antigravity packaging, partial layout rejection, package integrity, namespace migration, MCP/version preservation, missing links, prereleases, rollback, and moved-tag checks.",
     );
 } finally {
     await rm(temporary, { recursive: true, force: true });
