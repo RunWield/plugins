@@ -1,8 +1,8 @@
 {
     "repository": "RunWield/runwield",
-    "tag": "v0.16.4",
-    "commit": "ed7df2ddb8bba2b1d91b114a3cfaeda6fa7c131a",
-    "url": "https://github.com/RunWield/runwield/releases/tag/v0.16.4",
+    "tag": "v0.16.5",
+    "commit": "d7a9a40d966008b5e751023f6c1a290cf4ac68e3",
+    "url": "https://github.com/RunWield/runwield/releases/tag/v0.16.5",
     "files": {
         ".agents/plugins/marketplace.json": "c072b2ef224b80fe207a8978bf735f41f3dba62bc5c35b2a1386c032dac60221",
         ".claude-plugin/marketplace.json": "d5843a41a69dac4b9a8708ddd0fd945e755bf0bfcade7b33fd0d92b2bd1e434f",
